@@ -17,8 +17,12 @@ local CLIENT_ID = maki.base64.decode(
 )
 local CLIENT_SECRET = maki.base64.decode("R09DU1BYLUs1OEZXUjQ" .. "4NkxkTEoxbUxCOHNYQzR6NnFEQWY=")
 -- agy stores its sign-in with go-keyring: the macOS Keychain or Secret Service.
+-- Newer agy builds use unified auth under "antigravity-unified"; older builds
+-- stored it under "antigravity".
 local KEYRING_READS = {
+  { "security", "find-generic-password", "-s", "gemini", "-a", "antigravity-unified", "-w" },
   { "security", "find-generic-password", "-s", "gemini", "-a", "antigravity", "-w" },
+  { "secret-tool", "lookup", "service", "gemini", "username", "antigravity-unified" },
   { "secret-tool", "lookup", "service", "gemini", "username", "antigravity" },
 }
 local KEYRING_ENCODED = "^go%-keyring%-base64:(.+)$"
