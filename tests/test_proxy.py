@@ -70,7 +70,7 @@ class FakeAntigravity(http.server.BaseHTTPRequestHandler):
 
 
 class ProxyTest(unittest.TestCase):
-    def post(self, status, model="gemini-pro-orchestrator", payload=PROMPT):
+    def post(self, status, model="gemini-pro-orchestrator", payload=PROMPT, extra_headers=None):
         upstream = http.server.HTTPServer(("127.0.0.1", 0), FakeAntigravity)
         upstream.status = status
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), proxy.Handler)
@@ -78,19 +78,23 @@ class ProxyTest(unittest.TestCase):
             threading.Thread(target=s.serve_forever, daemon=True).start()
             self.addCleanup(s.server_close)
             self.addCleanup(s.shutdown)
+        headers = {"authorization": "Bearer tok", proxy.PROJECT_HEADER: "proj", "user-agent": USER_AGENT}
+        if extra_headers:
+            headers.update(extra_headers)
         request = urllib.request.Request(
             "http://127.0.0.1:%d/models/%s:streamGenerateContent?alt=sse" % (server.server_address[1], model),
             json.dumps(payload).encode(),
-            {"authorization": "Bearer tok", proxy.PROJECT_HEADER: "proj", "user-agent": USER_AGENT},
+            headers,
         )
         with mock.patch.object(proxy, "API_URL", "http://127.0.0.1:%d/stream" % upstream.server_address[1]):
             with urllib.request.urlopen(request, timeout=5) as response:
                 return upstream.received, response.read()
 
     def test_wraps_the_request_and_unwraps_the_stream(self):
-        (headers, envelope), body = self.post(200)
+        (headers, envelope), body = self.post(200, extra_headers={proxy.ACCOUNT_TRACK_HEADER: "consumer"})
         self.assertEqual(headers["authorization"], "Bearer tok")
         self.assertEqual(headers["user-agent"], USER_AGENT)
+        self.assertEqual(headers[proxy.ACCOUNT_TRACK_HEADER], "consumer")
         self.assertEqual(envelope["project"], "proj")
         self.assertEqual(envelope["model"], "gemini-pro-orchestrator")
         self.assertEqual(envelope["request"], PROMPT)

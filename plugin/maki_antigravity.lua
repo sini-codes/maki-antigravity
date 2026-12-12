@@ -9,8 +9,10 @@ local PROXY_SCRIPT = "proxy/antigravity_proxy.py"
 local API_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal:"
 local TOKEN_URL = "https://oauth2.googleapis.com/token"
 local USER_AGENT =
-  "antigravity/cli/1.5.12 (aidev_client; os_type=darwin; arch=arm64; cl=1024904911; auth_method=consumer)"
+  "antigravity/cli/1.5.30 (aidev_client; os_type=darwin; arch=arm64; cl=1042669935; auth_method=consumer)"
 local PROJECT_HEADER = "x-antigravity-project"
+local ACCOUNT_TRACK_HEADER = "x-aicode-account-track"
+local CONSUMER_TRACK = "consumer"
 -- agy's public OAuth clients, encoded so secret scanners do not flag them.
 -- Newer agy builds store unified auth under "antigravity-unified" with a
 -- separate OAuth client; older builds use "antigravity".
@@ -81,12 +83,16 @@ local function post(url, headers, body)
   return maki.json.decode(res.body)
 end
 
-local function cloudcode(method, token, body)
-  return post(API_URL .. method, {
+local function cloudcode(method, token, body, account_track)
+  local headers = {
     authorization = "Bearer " .. token,
     ["content-type"] = "application/json",
     ["user-agent"] = USER_AGENT,
-  }, maki.json.encode(body))
+  }
+  if account_track then
+    headers[ACCOUNT_TRACK_HEADER] = account_track
+  end
+  return post(API_URL .. method, headers, maki.json.encode(body))
 end
 
 -- The cached access token while it is fresh, otherwise a new one minted from
@@ -111,10 +117,11 @@ local function credentials(slug, renew)
   if not token then
     return nil, err
   end
+  local account_track = signin.auth_method or (signin.unified and CONSUMER_TRACK) or nil
   local project = creds and creds.project
   if not project then
     local assist, assist_err =
-      cloudcode("loadCodeAssist", token.access_token, { metadata = { ideType = "ANTIGRAVITY" } })
+      cloudcode("loadCodeAssist", token.access_token, { metadata = { ideType = "ANTIGRAVITY" } }, account_track)
     if not assist then
       return nil, assist_err
     end
@@ -128,6 +135,7 @@ local function credentials(slug, renew)
     expires = os.time() + token.expires_in,
     project = project,
     email = signin.id_token_email,
+    account_track = account_track,
   }
   local ok, set_err = maki.provider.auth.set(slug, creds)
   if not ok then
@@ -141,13 +149,15 @@ local function auth(ctx, purpose)
   if not creds then
     return nil, err
   end
-  return {
-    headers = {
-      authorization = "Bearer " .. creds.access,
-      [PROJECT_HEADER] = creds.project,
-      ["user-agent"] = USER_AGENT,
-    },
+  local headers = {
+    authorization = "Bearer " .. creds.access,
+    [PROJECT_HEADER] = creds.project,
+    ["user-agent"] = USER_AGENT,
   }
+  if creds.account_track then
+    headers[ACCOUNT_TRACK_HEADER] = creds.account_track
+  end
+  return { headers = headers }
 end
 
 local function list_models(ctx)
@@ -155,7 +165,8 @@ local function list_models(ctx)
   if not creds then
     return nil, err
   end
-  local data, fetch_err = cloudcode("fetchAvailableModels", creds.access, { project = creds.project })
+  local data, fetch_err =
+    cloudcode("fetchAvailableModels", creds.access, { project = creds.project }, creds.account_track)
   if not data then
     return nil, fetch_err
   end

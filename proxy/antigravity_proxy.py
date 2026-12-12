@@ -22,6 +22,7 @@ HOST = "127.0.0.1"
 PORT = 51123
 API_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse"
 PROJECT_HEADER = "x-antigravity-project"
+ACCOUNT_TRACK_HEADER = "x-aicode-account-track"
 MODEL_PREFIX = "/models/"
 STREAM_SUFFIX = ":streamGenerateContent"
 XHIGH_SUFFIX = "-xhigh"
@@ -112,6 +113,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "content-type": "application/json",
             "user-agent": self.headers.get("user-agent", ""),
         }
+        account_track = self.headers.get(ACCOUNT_TRACK_HEADER)
+        if account_track:
+            headers[ACCOUNT_TRACK_HEADER] = account_track
         try:
             upstream = urllib.request.urlopen(
                 urllib.request.Request(API_URL, json.dumps(envelope).encode(), headers),
