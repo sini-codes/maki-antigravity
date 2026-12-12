@@ -28,7 +28,25 @@ local CLIENT_UNIFIED = {
   ),
   secret = maki.base64.decode("R09DU1BYLTlZUVdwRjdS" .. "V0RDMFFUZGotWXhLTXdSMFp0c1g="),
 }
--- agy stores its sign-in with go-keyring: the macOS Keychain or Secret Service.
+local WINDOWS_READ = [[
+import sys
+try:
+    import pywintypes
+    import win32cred
+except ImportError:
+    sys.exit(2)
+for target in ("gemini:antigravity-unified", "gemini:antigravity"):
+    try:
+        entry = win32cred.CredRead(target, win32cred.CRED_TYPE_GENERIC)
+    except pywintypes.error as exc:
+        if exc.winerror == 1168:
+            continue
+        sys.exit(3)
+    sys.stdout.buffer.write(entry["CredentialBlob"])
+    break
+else:
+    sys.exit(4)
+]]
 local KEYRING_READS = {
   { "security", "find-generic-password", "-s", "gemini", "-a", "antigravity-unified", "-w" },
   { "security", "find-generic-password", "-s", "gemini", "-a", "antigravity", "-w" },
@@ -43,11 +61,22 @@ local QUOTA_REACHED = "quota reached"
 local NOT_RETRYABLE = 400
 
 local function agy_signin()
-  for _, argv in ipairs(KEYRING_READS) do
+  local windows = maki.fs.joinpath("a", "b") == "a\\b"
+  local reads = windows and { { "python3", "-I", "-c", WINDOWS_READ } } or KEYRING_READS
+  for _, argv in ipairs(reads) do
     local job = maki.fn.jobstart(argv, { scope = "plugin" })
     local result = job and maki.fn.jobwait(job, KEYRING_WAIT_MS)
     if job and not result then
       maki.fn.jobstop(job)
+    end
+    if windows then
+      if not result then
+        error("Cannot run the Windows sign-in helper. Check python3 on PATH.")
+      elseif result.exit_code == 2 then
+        error("Windows sign-in requires pywin32. Run `python3 -m pip install pywin32`.")
+      elseif result.exit_code ~= 0 and result.exit_code ~= 4 then
+        error("Cannot read the agy sign-in from Windows Credential Manager")
+      end
     end
     if result and result.exit_code == 0 then
       local raw = result.stdout:match("^%s*(.-)%s*$")

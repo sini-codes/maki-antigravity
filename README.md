@@ -16,7 +16,7 @@ with decent usage basically for free.
 - maki 0.7.0 or newer
 - [agy](https://antigravity.google/docs/cli/install), signed in once
 - Python 3.8 or newer on `PATH` as `python3`
-- macOS, or Linux with `secret-tool` (libsecret)
+- macOS, Linux with `secret-tool` (libsecret), or Windows with `pywin32` installed in the Python environment (`python3 -m pip install pywin32`)
 
 ## Install
 
@@ -38,8 +38,8 @@ Run `agy` and sign in, if you have not yet. Then check that maki can use it:
 maki auth login antigravity
 ```
 
-The plugin reads the agy sign-in from the system keyring (the macOS Keychain
-or Secret Service) and never changes it. macOS may ask once whether `security`
+The plugin reads the agy sign-in from the system keyring (macOS Keychain,
+Secret Service, or Windows Credential Manager) and never changes it. macOS may ask once whether `security`
 can read the `gemini` item. maki keeps its own short-lived access token in its
 state directory and renews it from the agy sign-in when it expires.
 
